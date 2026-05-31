@@ -1,0 +1,9 @@
+{
+  "name": "passerelle",
+  "version": "2.0.0",
+  "description": "Traducteur de conversation en temps reel (francais / russe)",
+  "private": true,
+  "dependencies": {
+    "livekit-server-sdk": "^2.6.1"
+  }
+}

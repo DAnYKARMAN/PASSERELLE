@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Passerelle</title>
+<script src="https://cdn.jsdelivr.net/npm/livekit-client@2.6.1/dist/livekit-client.umd.min.js"></script>
+<style>
+  :root{
+    --bg:#0f1226;
+    --card:#1a1f3d;
+    --fr:#2563eb;        /* bleu français */
+    --fr-glow:#3b82f6;
+    --ru:#dc2626;        /* rouge russe */
+    --ru-glow:#ef4444;
+    --on:#16a34a;        /* vert "actif" */
+    --text:#f5f6ff;
+    --muted:#9aa0c7;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    background:radial-gradient(1200px 800px at 50% -10%, #232a52 0%, var(--bg) 60%);
+    color:var(--text);
+    min-height:100%;
+    display:flex;flex-direction:column;
+  }
+  .screen{display:none;flex-direction:column;flex:1;padding:24px;max-width:680px;margin:0 auto;width:100%}
+  .screen.active{display:flex}
+
+  h1{font-size:2.4rem;text-align:center;margin:24px 0 4px;font-weight:800;letter-spacing:-.02em}
+  .sub{text-align:center;color:var(--muted);margin:0 0 28px;font-size:1.05rem}
+
+  /* gros bouton de démarrage */
+  .start{
+    border:none;border-radius:20px;padding:22px;font-size:1.3rem;font-weight:700;
+    color:#fff;cursor:pointer;width:100%;margin-top:auto;
+    background:linear-gradient(135deg,var(--fr),#1e40af);
+    box-shadow:0 10px 30px rgba(37,99,235,.45);
+  }
+  .start:active{transform:scale(.98)}
+
+  .link-box{display:flex;gap:8px;margin:18px 0}
+  .link-box input{
+    flex:1;border:none;border-radius:14px;padding:16px;font-size:1rem;
+    background:#0c0f22;color:var(--text);
+  }
+  .link-box button{
+    border:none;border-radius:14px;padding:0 22px;font-weight:700;font-size:1rem;
+    background:var(--fr);color:#fff;cursor:pointer;
+  }
+
+  /* ===== écran de conversation ===== */
+  #convo{padding:0}
+  .topbar{
+    display:flex;align-items:center;justify-content:center;gap:10px;
+    padding:14px;font-size:.95rem;color:var(--muted);
+  }
+  .dot{width:10px;height:10px;border-radius:50%;background:#555;transition:.3s}
+  .dot.on{background:var(--on);box-shadow:0 0 10px var(--on)}
+
+  .subtitles{
+    flex:1;overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:14px;
+  }
+  .bubble{
+    max-width:85%;padding:16px 18px;border-radius:18px;font-size:1.35rem;line-height:1.4;
+    animation:pop .25s ease;
+  }
+  @keyframes pop{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  .bubble.them{align-self:flex-start;background:#23284d;border-bottom-left-radius:6px}
+  .bubble.me{align-self:flex-end;background:#1c2f5c;border-bottom-right-radius:6px;opacity:.7;font-size:1.05rem}
+  .bubble .who{font-size:.8rem;color:var(--muted);margin-bottom:4px}
+
+  /* les deux gros boutons du bas */
+  .controls{display:flex;gap:12px;padding:14px;padding-bottom:max(14px,env(safe-area-inset-bottom))}
+  .bigbtn{
+    flex:1;border:none;border-radius:20px;padding:20px 12px;cursor:pointer;
+    color:#fff;font-weight:700;text-align:center;transition:transform .1s, box-shadow .2s;
+    display:flex;flex-direction:column;align-items:center;gap:8px;min-height:104px;justify-content:center;
+  }
+  .bigbtn .ico{font-size:1.8rem;line-height:1}
+  .bigbtn .lab{font-size:1.05rem;line-height:1.2}
+  .bigbtn:active{transform:scale(.97)}
+
+  .bigbtn.translate{background:linear-gradient(135deg,var(--ru),#991b1b);box-shadow:0 8px 24px rgba(220,38,38,.4)}
+  .bigbtn.translate.on{background:linear-gradient(135deg,var(--on),#15803d);box-shadow:0 0 0 4px rgba(22,163,74,.3),0 8px 24px rgba(22,163,74,.5)}
+  .bigbtn.live{background:linear-gradient(135deg,var(--fr),#1e3a8a);box-shadow:0 8px 24px rgba(37,99,235,.4)}
+  .bigbtn.live.on{background:linear-gradient(135deg,var(--on),#15803d);box-shadow:0 0 0 4px rgba(22,163,74,.3),0 8px 24px rgba(22,163,74,.5)}
+
+  .err{background:#3a1414;border:1px solid #7f1d1d;color:#fecaca;border-radius:12px;padding:12px 14px;font-size:.9rem;margin:12px;display:none}
+  .hint{text-align:center;color:var(--muted);font-size:.85rem;padding:0 14px 10px}
+</style>
+</head>
+<body>
+
+<!-- ÉCRAN 1 : l'hôte (français) démarre -->
+<section class="screen active" id="s-home">
+  <h1>Passerelle</h1>
+  <p class="sub">Deux langues, une conversation.</p>
+  <button class="start" onclick="createSession()">Démarrer une conversation</button>
+  <div class="err" id="err-home"></div>
+</section>
+
+<!-- ÉCRAN 2 : le lien à partager -->
+<section class="screen" id="s-share">
+  <h1 style="font-size:1.9rem">Partagez ce lien</h1>
+  <p class="sub">Envoyez-le à votre interlocuteur russophone.</p>
+  <div class="link-box">
+    <input id="link" readonly>
+    <button onclick="copyLink()">Copier</button>
+  </div>
+  <button class="start" onclick="enterConversation()">Entrer dans la conversation</button>
+</section>
+
+<!-- ÉCRAN 3 : la conversation -->
+<section class="screen" id="convo">
+  <div class="topbar">
+    <span class="dot" id="conn"></span>
+    <span id="connTxt">Connexion…</span>
+  </div>
+  <div class="subtitles" id="subs"></div>
+  <div class="err" id="err-convo"></div>
+  <div class="hint" id="hint"></div>
+  <div class="controls">
+    <button class="bigbtn translate" id="btn-translate" onclick="toggleTranslate()">
+      <span class="ico">💬</span>
+      <span class="lab" id="lab-translate"></span>
+    </button>
+    <button class="bigbtn live" id="btn-live" onclick="toggleLive()">
+      <span class="ico">🎙️</span>
+      <span class="lab" id="lab-live"></span>
+    </button>
+  </div>
+</section>
+
+<script>
+/* =======================================================================
+   ÉTAT GLOBAL
+   ======================================================================= */
+const state = {
+  role: null,          // "host" (français) ou "guest" (russe)
+  myLang: null,        // "fr" ou "ru"
+  otherLang: null,
+  roomId: null,
+  identity: null,
+  lkRoom: null,
+  translating: false,  // bouton "traduire" allumé ?
+  live: false,         // bouton "parler en direct" allumé ?
+  mediaRecorder: null,
+  chunks: [],
+};
+
+// Textes des boutons selon la langue de la personne
+const LABELS = {
+  fr: { translate: "Traduire en russe", live: "Je parle en direct" },
+  ru: { translate: "Перевести на французский", live: "Я говорю напрямую" },
+};
+// Petit texte d'aide selon la langue
+const HINTS = {
+  fr: "Appuyez sur un bouton pour commencer.",
+  ru: "Нажмите кнопку, чтобы начать.",
+};
+
+/* =======================================================================
+   DÉMARRAGE : l'hôte crée, l'invité rejoint via le lien
+   ======================================================================= */
+// Au chargement : si l'URL contient ?s=..., on est l'invité (russe).
+window.addEventListener("load", () => {
+  const params = new URLSearchParams(location.search);
+  const s = params.get("s");
+  if (s) {
+    state.role = "guest";
+    state.myLang = "ru";
+    state.otherLang = "fr";
+    state.roomId = s;
+    enterConversation(); // l'invité entre directement
+  }
+});
+
+function createSession() {
+  state.role = "host";
+  state.myLang = "fr";
+  state.otherLang = "ru";
+  state.roomId = "p-" + Math.random().toString(36).slice(2, 9);
+  const url = location.origin + location.pathname + "?s=" + state.roomId;
+  document.getElementById("link").value = url;
+  show("s-share");
+}
+
+function copyLink() {
+  const inp = document.getElementById("link");
+  inp.select();
+  navigator.clipboard?.writeText(inp.value);
+  event.target.textContent = "Copié ✓";
+}
+
+async function enterConversation() {
+  show("convo");
+  // On affiche les bons textes sur les boutons selon la langue
+  document.getElementById("lab-translate").textContent = LABELS[state.myLang].translate;
+  document.getElementById("lab-live").textContent = LABELS[state.myLang].live;
+  document.getElementById("hint").textContent = HINTS[state.myLang];
+  state.identity = state.role + "-" + Math.random().toString(36).slice(2, 7);
+  await connectLiveKit();
+}
+
+/* =======================================================================
+   LIVEKIT : salle audio temps réel + canal de messages texte
+   ======================================================================= */
+async function connectLiveKit() {
+  try {
+    const resp = await fetch("/api/livekit-token", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ room: state.roomId, identity: state.identity, name: state.role }),
+    });
+    const data = await resp.json();
+    if (!resp.ok) throw new Error(data.error || "jeton refusé");
+
+    const room = new LivekitClient.Room();
+    state.lkRoom = room;
+
+    // Voix de l'autre (sert au mode "parler en direct")
+    room.on(LivekitClient.RoomEvent.TrackSubscribed, (track) => {
+      if (track.kind === "audio") {
+        const el = track.attach();
+        el.id = "remoteAudio";
+        el.autoplay = true;
+        el.muted = !state.live; // on entend l'autre seulement en mode direct
+        document.body.appendChild(el);
+      }
+    });
+
+    // Messages texte reçus de l'autre (les sous-titres traduits)
+    room.on(LivekitClient.RoomEvent.DataReceived, (payload) => {
+      try {
+        const msg = JSON.parse(new TextDecoder().decode(payload));
+        if (msg.type === "subtitle") {
+          addSubtitle("them", msg.text);
+        }
+      } catch (e) {}
+    });
+
+    room.on(LivekitClient.RoomEvent.Connected, () => setConn(true));
+    room.on(LivekitClient.RoomEvent.Disconnected, () => setConn(false));
+
+    await room.connect(data.url, data.token);
+    // Le micro est publié mais coupé par défaut. On l'ouvrira selon le bouton actif.
+    await room.localParticipant.setMicrophoneEnabled(false);
+    setConn(true);
+  } catch (e) {
+    showErr("Audio temps réel indisponible : " + (e.message || e));
+  }
+}
+
+function setConn(ok) {
+  document.getElementById("conn").classList.toggle("on", ok);
+  document.getElementById("connTxt").textContent = ok ? "Connecté" : "Connexion…";
+}
+
+/* =======================================================================
+   BOUTON 1 : TRADUIRE (écoute en continu -> sous-titres chez l'autre)
+   ======================================================================= */
+async function toggleTranslate() {
+  if (state.translating) {
+    stopTranslate();
+  } else {
+    // On ne peut pas traduire ET parler en direct en même temps
+    if (state.live) toggleLive();
+    await startTranslate();
+  }
+}
+
+async function startTranslate() {
+  try {
+    // En mode traduction, l'autre ne doit PAS entendre notre voix brute.
+    await state.lkRoom.localParticipant.setMicrophoneEnabled(false);
+    muteRemote(true);
+
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    state.micStream = stream;
+
+    state.translating = true;
+    setBtn("translate", true);
+
+    listenLoop(stream);
+  } catch (e) {
+    showErr("Micro indisponible : " + (e.message || e));
+  }
+}
+
+function stopTranslate() {
+  state.translating = false;
+  setBtn("translate", false);
+  if (state.mediaRecorder && state.mediaRecorder.state !== "inactive") {
+    state.mediaRecorder.stop();
+  }
+  if (state.micStream) {
+    state.micStream.getTracks().forEach((t) => t.stop());
+    state.micStream = null;
+  }
+}
+
+// Boucle : on enregistre des tranches de ~4 secondes et on les traduit.
+function listenLoop(stream) {
+  if (!state.translating) return;
+
+  const mime = MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : "audio/ogg";
+  const rec = new MediaRecorder(stream, { mimeType: mime });
+  state.mediaRecorder = rec;
+  state.chunks = [];
+
+  rec.ondataavailable = (e) => { if (e.data.size > 0) state.chunks.push(e.data); };
+
+  rec.onstop = async () => {
+    const blob = new Blob(state.chunks, { type: mime });
+    // On relance tout de suite l'écoute suivante (sans couper la conversation)
+    if (state.translating) listenLoop(stream);
+    // Puis on traduit la tranche qu'on vient d'enregistrer
+    if (blob.size > 2000) await translateChunk(blob, mime);
+  };
+
+  rec.start();
+  // On coupe la tranche après 4 secondes
+  setTimeout(() => {
+    if (rec.state !== "inactive") rec.stop();
+  }, 4000);
+}
+
+async function translateChunk(blob, mime) {
+  try {
+    const base64 = await blobToBase64(blob);
+    const resp = await fetch("/api/translate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        audioBase64: base64,
+        mimeType: mime,
+        sourceLang: state.myLang,
+        targetLang: state.otherLang,
+      }),
+    });
+    const data = await resp.json();
+    if (!resp.ok) return; // on ignore les erreurs ponctuelles, la boucle continue
+    if (!data.translatedText) return;
+
+    // On affiche chez nous (petit, grisé) et on envoie à l'autre (gros)
+    addSubtitle("me", data.originalText || "");
+    sendData({ type: "subtitle", text: data.translatedText });
+  } catch (e) {
+    // silencieux : une tranche ratée ne doit pas casser la conversation
+  }
+}
+
+/* =======================================================================
+   BOUTON 2 : PARLER EN DIRECT (voix brute, sans traduction)
+   ======================================================================= */
+async function toggleLive() {
+  if (state.live) {
+    // on éteint
+    state.live = false;
+    setBtn("live", false);
+    await state.lkRoom.localParticipant.setMicrophoneEnabled(false);
+    muteRemote(true);
+  } else {
+    // on ne peut pas parler en direct ET traduire en même temps
+    if (state.translating) stopTranslate();
+    state.live = true;
+    setBtn("live", true);
+    await state.lkRoom.localParticipant.setMicrophoneEnabled(true);
+    muteRemote(false); // on s'entend en direct
+  }
+}
+
+/* =======================================================================
+   AIDES
+   ======================================================================= */
+function addSubtitle(who, text) {
+  if (!text) return;
+  const subs = document.getElementById("subs");
+  const div = document.createElement("div");
+  div.className = "bubble " + who;
+  const label = who === "me"
+    ? (state.myLang === "fr" ? "Vous" : "Вы")
+    : (state.myLang === "fr" ? "Lui/Elle" : "Собеседник");
+  div.innerHTML = `<div class="who">${label}</div>${escapeHtml(text)}`;
+  subs.appendChild(div);
+  subs.scrollTop = subs.scrollHeight;
+}
+
+function sendData(obj) {
+  if (!state.lkRoom) return;
+  const bytes = new TextEncoder().encode(JSON.stringify(obj));
+  state.lkRoom.localParticipant.publishData(bytes, { reliable: true });
+}
+
+function muteRemote(muted) {
+  const el = document.getElementById("remoteAudio");
+  if (el) el.muted = muted;
+}
+
+function setBtn(which, on) {
+  document.getElementById("btn-" + which).classList.toggle("on", on);
+}
+
+function show(id) {
+  document.querySelectorAll(".screen").forEach((s) => s.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+}
+
+function showErr(msg) {
+  const e = document.getElementById("err-convo") || document.getElementById("err-home");
+  e.textContent = msg;
+  e.style.display = "block";
+}
+
+function blobToBase64(blob) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result.split(",")[1]);
+    r.onerror = rej;
+    r.readAsDataURL(blob);
+  });
+}
+
+function escapeHtml(s) {
+  return (s || "").replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+</script>
+</body>
+</html>
