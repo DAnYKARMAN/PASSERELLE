@@ -51,6 +51,19 @@
     background:var(--fr);color:#fff;cursor:pointer;
   }
 
+  /* boutons de partage WhatsApp / Email / SMS */
+  .share-row{display:flex;gap:10px;margin-bottom:18px}
+  .share{
+    flex:1;border:none;border-radius:14px;padding:14px 6px;cursor:pointer;
+    color:#fff;font-weight:700;font-size:.9rem;
+    display:flex;flex-direction:column;align-items:center;gap:6px;
+  }
+  .share .ico{font-size:1.4rem;line-height:1}
+  .share:active{transform:scale(.97)}
+  .share.wa{background:#25d366}
+  .share.mail{background:#4b5563}
+  .share.sms{background:#2563eb}
+
   /* ===== écran de conversation ===== */
   #convo{padding:0}
   .topbar{
@@ -109,6 +122,17 @@
   <div class="link-box">
     <input id="link" readonly>
     <button onclick="copyLink()">Copier</button>
+  </div>
+  <div class="share-row">
+    <button class="share wa" onclick="shareWhatsApp()">
+      <span class="ico">🟢</span><span>WhatsApp</span>
+    </button>
+    <button class="share mail" onclick="shareEmail()">
+      <span class="ico">✉️</span><span>Email</span>
+    </button>
+    <button class="share sms" onclick="shareSMS()">
+      <span class="ico">💬</span><span>SMS</span>
+    </button>
   </div>
   <button class="start" onclick="enterConversation()">Entrer dans la conversation</button>
 </section>
@@ -193,6 +217,28 @@ function copyLink() {
   inp.select();
   navigator.clipboard?.writeText(inp.value);
   event.target.textContent = "Copié ✓";
+}
+
+// Le texte d'invitation (en français ET en russe, car le destinataire est russophone)
+function inviteText() {
+  const url = document.getElementById("link").value;
+  return "Rejoignez ma conversation traduite : " + url +
+         "\n\nПрисоединяйтесь к переводимому разговору: " + url;
+}
+
+function shareWhatsApp() {
+  window.open("https://wa.me/?text=" + encodeURIComponent(inviteText()), "_blank");
+}
+
+function shareEmail() {
+  const url = document.getElementById("link").value;
+  const subject = encodeURIComponent("Conversation traduite / Переводимый разговор");
+  window.location.href = "mailto:?subject=" + subject + "&body=" + encodeURIComponent(inviteText());
+}
+
+function shareSMS() {
+  // sur téléphone, ceci ouvre l'appli SMS avec le message pré-rempli
+  window.location.href = "sms:?&body=" + encodeURIComponent(inviteText());
 }
 
 async function enterConversation() {
